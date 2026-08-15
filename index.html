@@ -12,8 +12,8 @@
   content="default-src 'none';
            style-src 'unsafe-inline';
            font-src data:;
-           connect-src https://api.anthropic.com;
-           script-src 'unsafe-inline';">
+           connect-src https://api.anthropic.com https://analytics.oli-vera.eu;
+           script-src 'unsafe-inline' https://analytics.oli-vera.eu;">
 <title>KI-Faktenchecker</title>
 <style>
   /* ------------------------------------------------------------------
@@ -631,9 +631,44 @@
   <strong>Hinweis:</strong> Dieses Tool nutzt KI zur Analyse und ersetzt keine journalistische Recherche.
   KI kann irren — bei wichtigen Entscheidungen immer Originalquellen prüfen.
 </footer>
+<div style="text-align:center; padding: 8px 20px 20px; font-size: 0.85em; opacity:.72;">
+  <label style="cursor:pointer; display:inline-flex; align-items:center; gap:6px;">
+    <input type="checkbox" id="analytics-toggle" onchange="toggleAnalytics(this.checked)" style="width:auto;margin:0;">
+    <span id="analytics-toggle-label">📊 Anonyme Nutzungsstatistik helfen (optional, standardmäßig aus)</span>
+  </label>
+</div>
 
 <script>
 'use strict';
+
+const ANALYTICS_KEY = 'fc_analytics_consent';
+const UMAMI_WEBSITE_ID = '92e39ae0-aaea-47bd-8be6-1204885a3619';
+
+function analyticsEnabled() {
+    return localStorage.getItem(ANALYTICS_KEY) === '1';
+}
+
+function loadAnalytics() {
+    if (window.umami || document.getElementById('umami-script')) return;
+    const s = document.createElement('script');
+    s.id = 'umami-script';
+    s.defer = true;
+    s.src = 'https://analytics.oli-vera.eu/script.js';
+    s.setAttribute('data-website-id', UMAMI_WEBSITE_ID);
+    s.setAttribute('data-auto-track', 'false');
+    s.setAttribute('data-do-not-track', 'true');
+    document.head.appendChild(s);
+}
+
+function track(eventName) {
+    if (!analyticsEnabled()) return;
+    if (window.umami && window.umami.track) window.umami.track(eventName);
+}
+
+function toggleAnalytics(enabled) {
+    localStorage.setItem(ANALYTICS_KEY, enabled ? '1' : '0');
+    if (enabled) loadAnalytics();
+}
 
 // ── Config ──────────────────────────────────────────────────────────────────
 const CONFIG = Object.freeze({
@@ -732,6 +767,7 @@ const STRINGS = {
     langForcedTitle:   'Analysesprache: Deutsch',
     footerBold:        'Hinweis:',
     footerText:        ' Dieses Tool nutzt KI zur Analyse und ersetzt keine journalistische Recherche. KI kann irren — bei wichtigen Entscheidungen immer Originalquellen prüfen.',
+    analyticsToggle:   '📊 Anonyme Nutzungsstatistik helfen (optional, standardmäßig aus)',
     verdictExport:     'URTEIL',
     claimsExport:      'EINZELBEHAUPTUNGEN',
     contextExport:     'KONTEXT',
@@ -813,6 +849,7 @@ const STRINGS = {
     langForcedTitle:   'Analysis language: English',
     footerBold:        'Note:',
     footerText:        ' This tool uses AI for analysis and does not replace journalistic research. AI can be wrong — always check original sources for important decisions.',
+    analyticsToggle:   '📊 Help with anonymous usage stats (optional, off by default)',
     verdictExport:     'VERDICT',
     claimsExport:      'INDIVIDUAL CLAIMS',
     contextExport:     'CONTEXT',
@@ -1080,6 +1117,7 @@ function applyUiLang() {
   footerStrong.textContent = s.footerBold;
   dom.footerNote.appendChild(footerStrong);
   dom.footerNote.appendChild(document.createTextNode(s.footerText));
+  document.getElementById('analytics-toggle-label').textContent = s.analyticsToggle;
   dom.compLabelA.textContent = s.compLabelA;
   dom.compLabelB.textContent = s.compLabelB;
   // API key area
@@ -1330,6 +1368,7 @@ async function runCheck() {
     });
     return;
   }
+  track('fact_check_run');
 
   dom.claimInput.classList.remove('invalid');
   setRunningUI(true);
@@ -1379,6 +1418,7 @@ async function runComparison() {
   }
   if (!getApiKey()) { alert(cs.errApiKeyAlert); return; }
   if (!checkRateLimit()) return;
+  track('comparison_run');
 
   dom.claimInputA.classList.remove('invalid');
   dom.claimInputB.classList.remove('invalid');
@@ -1819,6 +1859,10 @@ initShortcutHint();
 renderExamples();
 renderHistory();
 loadFromURL();
+
+const analyticsToggle = document.getElementById('analytics-toggle');
+if (analyticsToggle) analyticsToggle.checked = analyticsEnabled();
+if (analyticsEnabled()) loadAnalytics();
 </script>
 
 <!-- Datenschutzhinweis — Angaben am Code geprueft, nicht anwaltlich abgenommen. -->
@@ -1826,9 +1870,8 @@ loadFromURL();
   font:13px/1.65 ui-monospace,SFMono-Regular,Menlo,monospace;opacity:.72">
 <summary style="cursor:pointer;letter-spacing:.05em">Datenschutz / Privacy</summary>
 <div style="margin-top:1rem">
-<p><b>Diese Seite läuft vollständig in deinem Browser.</b> Sie setzt keine Cookies, bindet
-keine Analyse- oder Tracking-Dienste ein und lädt beim Aufruf keine externen Ressourcen —
-Schriften und Skripte werden mitgeliefert.</p>
+<p><b>Diese Seite läuft vollständig in deinem Browser.</b> Sie setzt keine Cookies und lädt
+beim Aufruf keine externen Ressourcen — Schriften und Skripte werden mitgeliefert.</p>
 <p><b>Hosting:</b> Die Seite liegt auf GitHub Pages (GitHub Inc., USA). Beim Abruf
 protokolliert GitHub technisch notwendige Zugriffsdaten einschließlich deiner IP-Adresse.
 Darauf hat der Betreiber dieser Seite keinen Einfluss —
@@ -1836,17 +1879,19 @@ Darauf hat der Betreiber dieser Seite keinen Einfluss —
 <p><b>Was lokal bleibt:</b> Dein API-Schlüssel wird ausschließlich im localStorage deines Browsers gespeichert und niemals an den Betreiber übertragen. Es gibt
 keinen Server hinter dieser Seite.</p>
 <p><b>Was hinausgeht:</b> Wenn du eine Prüfung startest, geht der von dir eingegebene Text direkt von deinem Browser an <b>Anthropic (USA)</b> — authentifiziert mit deinem eigenen Schlüssel. Es gilt die Datenschutzerklärung von Anthropic.</p>
+<p><b>Optionale Statistik (standardmäßig AUS):</b> Über den Schalter im Footer kannst du eine anonyme Nutzungsstatistik aktivieren (selbstgehostetes Umami, kein Google Analytics, keine Cookies, keine IP-Speicherung). Erst dann werden einzelne Aktionen wie "Prüfung gestartet" an <code>analytics.oli-vera.eu</code> übertragen — ohne Aktivierung passiert nichts.</p>
 <p><b>Verantwortlich / Kontakt:</b>
 <a href="https://github.com/DanielEnki420" target="_blank" rel="noopener">github.com/DanielEnki420</a></p>
 <hr style="border:0;border-top:1px solid currentColor;opacity:.2;margin:1.2rem 0">
-<p><b>This page runs entirely in your browser.</b> No cookies, no analytics, no tracking,
-and no external resources are loaded — fonts and scripts ship with the page.</p>
+<p><b>This page runs entirely in your browser.</b> No cookies, and no external resources
+are loaded — fonts and scripts ship with the page.</p>
 <p><b>Hosting:</b> served from GitHub Pages (GitHub Inc., USA). GitHub logs technically
 necessary access data including your IP address; the operator of this page has no control
 over that — <a href="https://docs.github.com/site-policy/privacy-policies/github-general-privacy-statement" target="_blank" rel="noopener">GitHub privacy statement</a>.</p>
 <p><b>Stays local:</b> Your API key is stored only in your browser's localStorage, and is never transmitted to the operator. There is no
 server behind this page.</p>
 <p><b>Leaves the page:</b> When you start a check, the text you entered goes directly from your browser to <b>Anthropic (USA)</b>, authenticated with your own key. Anthropic's privacy policy applies.</p>
+<p><b>Optional analytics (off by default):</b> The toggle in the footer lets you enable anonymous usage statistics (self-hosted Umami, no Google Analytics, no cookies, no IP storage). Only then are individual actions like "check started" sent to <code>analytics.oli-vera.eu</code> — nothing happens unless you turn it on.</p>
 <p><b>Controller / contact:</b>
 <a href="https://github.com/DanielEnki420" target="_blank" rel="noopener">github.com/DanielEnki420</a></p>
 </div>
