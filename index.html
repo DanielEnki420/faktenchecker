@@ -672,10 +672,10 @@ function toggleAnalytics(enabled) {
 
 // ── Config ──────────────────────────────────────────────────────────────────
 const CONFIG = Object.freeze({
-  MODEL:              'claude-sonnet-4-6',
-  MAX_TOKENS:         1500,
-  TEMPERATURE:        0,
-  TIMEOUT_MS:         60_000,
+  MODEL:              'claude-sonnet-5-6',
+  MAX_TOKENS:         16_000,   // Obergrenze inkl. Nachdenken (bei Sonnet 5.6 immer an); die Antwort selbst bleibt kurz
+  EFFORT:             'medium', // low | medium | high | xhigh | max
+  TIMEOUT_MS:         120_000,
   HISTORY_MAX:        20,
   CHAR_WARN:          2000,
   CHAR_MAX:           8000,
@@ -758,6 +758,8 @@ const STRINGS = {
     errAbortedMsg:     'Die Analyse wurde abgebrochen.',
     errGeneric:        'Fehler',
     errUnknown:        'Unbekannter Fehler.',
+    errRefused:        'Die KI hat diese Anfrage aus Sicherheitsgründen abgelehnt. Bitte anders formulieren.',
+    errIncomplete:     'Die Antwort ist unvollständig angekommen. Bitte erneut versuchen.',
     errEmpty:          'Bitte gib eine Behauptung oder einen Text ein.',
     errTooShort:       'Der Text ist zu kurz. Bitte mehr eingeben.',
     retryBtn:          '↻ Erneut versuchen',
@@ -840,6 +842,8 @@ const STRINGS = {
     errAbortedMsg:     'The analysis was cancelled.',
     errGeneric:        'Error',
     errUnknown:        'Unknown error.',
+    errRefused:        'The AI declined this request for safety reasons. Please rephrase it.',
+    errIncomplete:     'The response arrived incomplete. Please try again.',
     errEmpty:          'Please enter a claim or text.',
     errTooShort:       'Text is too short. Please enter more.',
     retryBtn:          '↻ Try again',
@@ -1297,13 +1301,16 @@ async function callAPI(text, signal) {
       'Content-Type': 'application/json',
       'x-api-key': apiKey,
       'anthropic-version': '2023-06-01',
+      'anthropic-beta': 'server-side-fallback-2026-07-01',
       'anthropic-dangerous-direct-browser-access': 'true',
     },
     signal,
     body: JSON.stringify({
       model: CONFIG.MODEL,
       max_tokens: CONFIG.MAX_TOKENS,
-      temperature: CONFIG.TEMPERATURE,
+      output_config: { effort: CONFIG.EFFORT },
+      // Lehnt ein Schutzfilter ab (z. B. bei Behauptungen über Viren), antwortet ein anderes Claude-Modell
+      fallbacks: 'default',
       stream: true,
       system: getSystemPrompt(),
       messages: [{ role: 'user', content: safeContent }],
@@ -1322,7 +1329,7 @@ async function callAPI(text, signal) {
 
   const reader = response.body.getReader();
   const decoder = new TextDecoder();
-  let buffer = '', accumulatedText = '';
+  let buffer = '', accumulatedText = '', stopReason = null, streamError = null;
   const previewEl = document.getElementById('loading-msg-bytes');
 
   while (true) {
@@ -1340,10 +1347,17 @@ async function callAPI(text, signal) {
         if (ev.type === 'content_block_delta' && ev.delta?.type === 'text_delta') {
           accumulatedText += ev.delta.text;
           if (previewEl) previewEl.textContent = getS().streamFn(accumulatedText.length);
+        } else if (ev.type === 'message_delta' && ev.delta?.stop_reason) {
+          stopReason = ev.delta.stop_reason;
+        } else if (ev.type === 'error') {
+          streamError = ev.error?.message || getS().errUnknown;
         }
       } catch (e) { console.warn('[FC] SSE parse:', e.message); }
     }
   }
+  if (streamError) throw new Error(streamError);
+  if (stopReason === 'refusal') throw new Error(getS().errRefused);
+  if (stopReason !== 'end_turn') throw new Error(getS().errIncomplete);
   return accumulatedText;
 }
 

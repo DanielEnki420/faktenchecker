@@ -79,7 +79,7 @@ Text eingeben → „Prüfen" klicken → Ergebnis lesen.
 | Bereich | Details |
 |---|---|
 | Frontend | Reines HTML/CSS/JavaScript (keine Frameworks) |
-| KI-Modell | `claude-sonnet-4-6` via Anthropic API |
+| KI-Modell | `claude-sonnet-5-6` via Anthropic API |
 | Streaming | Server-Sent Events (SSE) |
 | Persistenz | `localStorage` (lokal, kein Server) |
 | Styling | CSS Custom Properties, Dark Mode |
@@ -192,7 +192,7 @@ Enter text → click "Check now" → read the result.
 | Area | Details |
 |---|---|
 | Frontend | Pure HTML/CSS/JavaScript (no frameworks) |
-| AI Model | `claude-sonnet-4-6` via Anthropic API |
+| AI Model | `claude-sonnet-5-6` via Anthropic API |
 | Streaming | Server-Sent Events (SSE) |
 | Persistence | `localStorage` (local, no server) |
 | Styling | CSS Custom Properties, Dark Mode |
